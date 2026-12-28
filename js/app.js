@@ -31,7 +31,7 @@ const db = (() => {
 })();
 
 /* ---------- Настройки вида ---------- */
-const PAPERS = { rice: ['рисовая', '#fbf6ea'], warm: ['тёплая', '#f8ebcd'], rose: ['роза', '#f1dcd8'], bamboo: ['бамбук', '#dde3d0'], sky: ['небо', '#dbe4ec'], night: ['ночь', '#1f2846'] };
+const PAPERS = { rice: ['рисовая', '#fbf6ea'], warm: ['тёплая', '#f8ebcd'], rose: ['роза', '#f1dcd8'], bamboo: ['бамбук', '#dde3d0'], sky: ['небо', '#dbe4ec'], night: ['графит', '#313234'] };
 /* Каждая тушь: на светлой бумаге и на ночной */
 const INKS = { tush: ['тушь', '#2b2a26', '#e9e2d0'], indigo: ['индиго', '#34456f', '#b4c4ec'], plum: ['слива', '#6f3f5c', '#e2b6cf'], red: ['киноварь', '#963430', '#f0a79d'], tea: ['чай', '#6b4630', '#dfc0a4'], olive: ['олива', '#5b5a2e', '#d3d19b'], bamboo: ['бамбук', '#3f5f4c', '#aed0b8'], rain: ['дождь', '#44606f', '#aecbd8'] };
 const look = Object.assign({ font: 'Literata', size: 20, line: 1.6, width: 34, just: true, spell: false, view: 'spread', edit: !matchMedia('(pointer:coarse)').matches, paper: matchMedia('(prefers-color-scheme:dark)').matches ? 'night' : 'rice', ink: 'tush' }, (() => { try { return JSON.parse(localStorage.getItem('shimo') || '{}'); } catch { return {}; } })());
@@ -44,15 +44,14 @@ function applyLook(save) {
   setTheme();
   s.setProperty('--page', PAPERS[look.paper][1]); s.setProperty('--pen', INKS[look.ink][night ? 2 : 1]);
   s.setProperty('--ff', `'${look.font}'`); s.setProperty('--fs', look.size + 'px'); s.setProperty('--lh', look.line);
-  s.setProperty('--w', look.width * look.size + 'px'); s.setProperty('--al', look.just ? 'justify' : 'left');
+  s.setProperty('--w', look.width * look.size + 'px'); s.setProperty('--al', look.just ? 'justify' : 'left'); s.setProperty('--hy', look.hyph ?? look.just ? 'auto' : 'manual');
   page.spellcheck = look.spell;
-  $('l-size').value = look.size; $('l-line').value = look.line; $('l-width').value = look.width; $('l-just').checked = look.just; $('l-spell').checked = look.spell;
+  $('l-size').value = look.size; $('l-line').value = look.line; $('l-hyph').checked = look.hyph ?? look.just; $('l-just').checked = look.just; $('l-spell').checked = look.spell;
   const dots = (box, set, key, col) => box.replaceChildren(...Object.entries(set).map(([k, v]) => { const b = document.createElement('button'); b.title = b.ariaLabel = v[0]; b.style.background = v[col]; b.setAttribute('aria-pressed', look[key] === k); b.onclick = () => { relook({ [key]: k }); box.querySelector('[aria-pressed=true]').focus(); }; return b; }));
   dots($('papers'), PAPERS, 'paper', 1);
   dots($('inks'), INKS, 'ink', night ? 2 : 1);
   document.querySelectorAll('[data-font]').forEach(b => b.setAttribute('aria-pressed', b.dataset.font === look.font));
   document.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === look.view));
-  $('l-wide').hidden = look.view !== 'scroll';
   if (save) try { localStorage.setItem('shimo', JSON.stringify(look)); } catch { /* настройки не сохранятся, книга не пострадает */ }
 }
 const relook = change => { const at = topBlock(); Object.assign(look, change); applyLook(true); if (book) { layout(); toBlock(at); } };
@@ -60,7 +59,8 @@ document.querySelectorAll('[data-font]').forEach(b => b.onclick = () => relook({
 document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => relook({ view: b.dataset.view }));
 $('l-size').oninput = e => relook({ size: +e.target.value });
 $('l-line').oninput = e => relook({ line: +e.target.value });
-$('l-width').oninput = e => relook({ width: +e.target.value });
+$('l-width').oninput = e => relook(paged() ? { leaf: +e.target.value } : { width: +e.target.value });
+$('l-hyph').onchange = e => relook({ hyph: e.target.checked });
 $('l-just').onchange = e => relook({ just: e.target.checked });
 $('l-spell').onchange = e => relook({ spell: e.target.checked });
 
@@ -290,7 +290,7 @@ addEventListener('drop', async e => {
   if (!entries.some(x => x.isDirectory)) return takeFiles(plainFiles);
   const out = [];
   const walk = async en => {
-    if (en.isFile) { const f = await new Promise((ok, no) => en.file(ok, no)); if (/\.(md|markdown|txt|epub)$/i.test(f.name)) out.push(f); return; }
+    if (en.isFile) { const f = await new Promise((ok, no) => en.file(ok, no)); if (FORMATS.test(f.name)) out.push(f); return; }
     const rd = en.createReader();
     for (;;) { const b = await new Promise((ok, no) => rd.readEntries(ok, no)); if (!b.length) break; for (const x of b) await walk(x); }
   };
@@ -432,15 +432,18 @@ function layout() {
   const r = $('reader'), b = $('book'), small = innerWidth <= 760;
   r.classList.toggle('paged', paged()); r.classList.toggle('scrolling', !paged());
   b.removeAttribute('style');
-  if (!paged()) { r.classList.remove('spread', 'single'); scroller.scrollLeft = 0; return; }
+  if (!paged()) { r.classList.remove('spread', 'single'); scroller.scrollLeft = 0; Object.assign($('l-width'), { min: 24, max: 50, value: look.width }); return; }
   const room = innerWidth - (small ? 0 : 112), h = $('desk').clientHeight;
   cols = look.view === 'spread' && room >= 860 && innerWidth > h * 1.05 ? 2 : 1;
-  const leaf = small ? room : Math.min(room / cols, Math.max(h * .78, 420), 640);
-  const px = small ? 24 : Math.round(leaf * .115), gap = cols === 2 ? px * 2 : 48;
+  // Ширина столбца: по умолчанию как у книжной страницы, ползунком можно растянуть до краёв окна
+  const most = room / cols - (small ? 48 : 64), auto = small ? most : Math.min(room / cols, Math.max(h * .78, 420), 640) * .77;
+  const text = Math.min(most, look.leaf ? Math.max(260, look.leaf * look.size) : auto);
+  const px = small ? Math.round((room - text) / 2) : Math.round(Math.min(Math.max(32, text * .15), (room / cols - text) / 2)), leaf = text + px * 2, gap = cols === 2 ? px * 2 : 48;
   const inner = Math.floor(leaf * cols) - px * 2;
   r.classList.toggle('spread', cols === 2); r.classList.toggle('single', cols === 1);
   for (const [k, v] of [['width', inner + px * 2 + 'px'], ['--px', px + 'px'], ['--gap', gap + 'px'], ['--cols', cols], ['--pt', small ? '48px' : '68px'], ['--pb', small ? '44px' : '62px']]) b.style.setProperty(k, v);
   step = inner + gap;
+  Object.assign($('l-width'), { min: 16, max: Math.max(17, Math.floor(most / look.size)), value: Math.round(text / look.size) });
   measure();
 }
 function measure() {

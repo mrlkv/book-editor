@@ -357,7 +357,16 @@ async function readBookFile(file, whole) {
   const ext = (/\.([^.]+)$/.exec(file.name) || [, ''])[1].toLowerCase();
   const name = file.name.replace(/\.[^.]+$/, '').replace(/_/g, ' ');
   if (ext === 'epub') return readEpub(file);
-  if (!['md', 'markdown', 'txt'].includes(ext)) throw new Error('этот формат не открывается, нужны .md, .txt или .epub');
+  if (['docx', 'doc', 'odt', 'rtf', 'fb2', 'zip', 'html', 'htm'].includes(ext)) {
+    const { html, meta } = await readRich(file, ext);
+    const { chapters, bookTitle } = splitChapters(html, name.replace(/\.fb2$/i, ''), whole);
+    if (!chapters.length) throw new Error('в файле не нашлось текста');
+    if (bookTitle && !meta.title) meta.title = bookTitle;
+    return { chapters, meta };
+  }
+  if (ext === 'pdf') throw new Error('из PDF текст достаётся с ошибками, лучше взять .docx или .epub');
+  if (ext === 'pages') throw new Error('сохраните его в Pages через «Экспортировать» как Word или EPUB');
+  if (!['md', 'markdown', 'txt'].includes(ext)) throw new Error('этот формат не открывается, подойдут .docx, .md, .txt, .epub, .fb2, .odt, .rtf и .html');
   let text = decode(await file.arrayBuffer()).replace(/^\ufeff/, '');
   const meta = {};
   const fm = /^---\n([\s\S]*?)\n---\n/.exec(text.replace(/\r\n?/g, '\n'));

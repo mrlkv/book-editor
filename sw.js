@@ -3,7 +3,7 @@
    Новый файл программы нужно дописать в FILES. */
 const CACHE = 'shimo-app';
 const FILES = [
-  './', 'manifest.webmanifest', 'css/fonts.css', 'css/style.css', 'js/text.js', 'js/epub.js', 'js/app.js',
+  './', 'manifest.webmanifest', 'css/fonts.css', 'css/style.css', 'js/text.js', 'js/formats.js', 'js/epub.js', 'js/app.js',
   'vendor/markdown-it.min.js', 'vendor/markdown-it-footnote.min.js', 'vendor/jszip.min.js',
   'fonts/literata-cyrillic-ext-italic.woff2',
   'fonts/literata-cyrillic-ext-normal.woff2',
@@ -13,7 +13,6 @@ const FILES = [
   'fonts/literata-latin-ext-normal.woff2',
   'fonts/literata-latin-italic.woff2',
   'fonts/literata-latin-normal.woff2',
-  'fonts/mashan.woff2',
   'fonts/neucha-cyrillic.woff2',
   'fonts/neucha-latin.woff2',
   'fonts/ptserif-cyrillic-400-italic.woff2',
@@ -37,6 +36,7 @@ const FILES = [
   'img/icon.png',
   'img/rice.jpg',
   'img/seal-bamboo.png',
+  'img/seal.png',
 ];
 addEventListener('install', e => { skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))); });
 addEventListener('activate', e => e.waitUntil(clients.claim()));
