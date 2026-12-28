@@ -34,12 +34,14 @@ const db = (() => {
 const PAPERS = { rice: ['рисовая', '#fbf6ea'], warm: ['тёплая', '#f8ebcd'], rose: ['роза', '#f1dcd8'], bamboo: ['бамбук', '#dde3d0'], sky: ['небо', '#dbe4ec'], night: ['ночь', '#1f2846'] };
 /* Каждая тушь: на светлой бумаге и на ночной */
 const INKS = { tush: ['тушь', '#2b2a26', '#e9e2d0'], indigo: ['индиго', '#34456f', '#b4c4ec'], plum: ['слива', '#6f3f5c', '#e2b6cf'], red: ['киноварь', '#963430', '#f0a79d'], tea: ['чай', '#6b4630', '#dfc0a4'], olive: ['олива', '#5b5a2e', '#d3d19b'], bamboo: ['бамбук', '#3f5f4c', '#aed0b8'], rain: ['дождь', '#44606f', '#aecbd8'] };
-const look = Object.assign({ font: 'Literata', size: 20, line: 1.6, width: 34, just: true, spell: false, view: 'spread', edit: !matchMedia('(pointer:coarse)').matches, paper: document.documentElement.dataset.theme === 'night' ? 'night' : 'rice', ink: 'tush' }, (() => { try { return JSON.parse(localStorage.getItem('shimo') || '{}'); } catch { return {}; } })());
+const look = Object.assign({ font: 'Literata', size: 20, line: 1.6, width: 34, just: true, spell: false, view: 'spread', edit: !matchMedia('(pointer:coarse)').matches, paper: matchMedia('(prefers-color-scheme:dark)').matches ? 'night' : 'rice', ink: 'tush' }, (() => { try { return JSON.parse(localStorage.getItem('shimo') || '{}'); } catch { return {}; } })());
 if (!PAPERS[look.paper]) look.paper = 'rice';
 if (!INKS[look.ink]) look.ink = 'tush';
+/** Ночная бумага бывает только в открытой книге, полка всегда светлая. */
+const setTheme = () => { document.documentElement.dataset.theme = book && look.paper === 'night' ? 'night' : 'day'; };
 function applyLook(save) {
   const night = look.paper === 'night', s = document.documentElement.style;
-  document.documentElement.dataset.theme = night ? 'night' : 'day';
+  setTheme();
   s.setProperty('--page', PAPERS[look.paper][1]); s.setProperty('--pen', INKS[look.ink][night ? 2 : 1]);
   s.setProperty('--ff', `'${look.font}'`); s.setProperty('--fs', look.size + 'px'); s.setProperty('--lh', look.line);
   s.setProperty('--w', look.width * look.size + 'px'); s.setProperty('--al', look.just ? 'justify' : 'left');
@@ -344,6 +346,7 @@ async function openBook(id) {
   chapters = new Map(list.map(c => [c.id, c]));
   book.order = book.order.filter(x => chapters.has(x));
   if (!book.order.length) { const c = { id: uid(), book: id, title: 'Новая глава', html: '<h1>Новая глава</h1><p><br></p>' }; chapters.set(c.id, c); book.order.push(c.id); }
+  setTheme();
   $('library').hidden = true;
   $('reader').hidden = false;
   setEditing(!readOnly && look.edit !== false, false);
@@ -363,6 +366,7 @@ async function closeBook() {
   page.replaceChildren();
   $('reader').hidden = true;
   $('library').hidden = false;
+  setTheme();
   $('tools').hidden = true;
   showLibrary();
 }
