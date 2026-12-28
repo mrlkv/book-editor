@@ -102,14 +102,14 @@ document.addEventListener('pointerdown', e => {
   if (!e.target.closest('#note')) $('note').hidden = true;
 });
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') { for (const x of ['menu', 'look', 'note', 'tools']) $(x).hidden = true; if (!$('toc').hidden) toggleToc(false); if (!$('find').hidden) closeFind(); }
+  if (e.key === 'Escape') { for (const x of ['menu', 'look', 'note']) $(x).hidden = true; hideTools(); if (!$('toc').hidden) toggleToc(false); if (!$('find').hidden) closeFind(); }
   if (!book || document.querySelector('dialog[open]')) return;
   const mod = e.ctrlKey || e.metaKey;
   if (mod && e.code === 'KeyF') { e.preventDefault(); openFind(); }
   if (mod && e.code === 'KeyS') { e.preventDefault(); flush().then(ok => ok && toast('Правки уже сохранены в этом браузере')); }
   if (!mod && !e.target.closest('input,select,dialog')) {
-    const typing = editing && document.activeElement === page;
-    if (e.key === 'Escape' && typing) { page.blur(); getSelection().removeAllRanges(); }
+    const typing = editing && page.contains(document.activeElement);
+    if (e.key === 'Escape' && typing) { document.activeElement.blur(); getSelection().removeAllRanges(); }
     const d = e.key === 'PageDown' || (!typing && (e.key === 'ArrowRight' || (e.key === ' ' && !e.shiftKey && !e.target.closest('button')))) ? 1 : e.key === 'PageUp' || (!typing && (e.key === 'ArrowLeft' || (e.key === ' ' && e.shiftKey))) ? -1 : 0;
     if (d && (paged() || /Arrow/.test(e.key))) { e.preventDefault(); if (paged()) flipPage(d); else go(d); }
   }
@@ -278,13 +278,15 @@ $('pick').onclick = $('add-files').onclick = () => $('file').click();
 let dragDepth = 0;
 const isFiles = e => [...(e.dataTransfer?.types || [])].includes('Files');
 addEventListener('dragenter', e => { if (isFiles(e)) { dragDepth++; $('drop').hidden = false; } });
-addEventListener('dragleave', e => { if (isFiles(e) && --dragDepth <= 0) { dragDepth = 0; $('drop').hidden = true; } });
-addEventListener('dragover', e => { if (isFiles(e)) e.preventDefault(); });
+addEventListener('dragleave', e => { if (isFiles(e) && --dragDepth <= 0) { dragDepth = 0; $('drop').hidden = $('pic-line').hidden = true; } });
+addEventListener('dragover', e => { if (isFiles(e)) { e.preventDefault(); showDropLine(e); } });
 addEventListener('drop', async e => {
   if (!isFiles(e)) return;
   e.preventDefault();
-  dragDepth = 0; $('drop').hidden = true;
+  dragDepth = 0; $('drop').hidden = $('pic-line').hidden = true;
   if (document.querySelector('dialog[open]')) return;
+  const pics = [...e.dataTransfer.files];
+  if (book && pics.length && pics.every(isPic)) return addPics(pics, dropPlace(e.clientX, e.clientY)?.after);
   const entries = [...e.dataTransfer.items].map(i => i.webkitGetAsEntry?.()).filter(Boolean);
   const plainFiles = [...e.dataTransfer.files];
   if (!entries.some(x => x.isDirectory)) return takeFiles(plainFiles);
@@ -297,7 +299,7 @@ addEventListener('drop', async e => {
   for (const en of entries) await walk(en);
   takeFiles(out);
 });
-document.addEventListener('paste', e => { if (e.clipboardData?.files.length && !e.target.closest('#page,input')) { e.preventDefault(); takeFiles(e.clipboardData.files); } });
+document.addEventListener('paste', e => { if (e.clipboardData?.files.length && !e.target.closest('#page,input')) { e.preventDefault(); const f = [...e.clipboardData.files]; if (book && f.every(isPic)) addPics(f, null); else takeFiles(f); } });
 
 $('demo').onclick = () => takeFiles([new File([`# Глава 1. Как это работает
 
@@ -307,7 +309,7 @@ $('demo').onclick = () => takeFiles([new File([`# Глава 1. Как это р
 
 — Нажмите Ctrl+Z, как обычно. Правки сохраняются сами, отдельной кнопки для этого нет.
 
-Выделите слово, и рядом появится небольшая панель: там жирный шрифт, *курсив*, заголовок, цитата и сноска¹. Карандаш наверху выключает правку, чтобы ничего не задеть во время чтения.
+Выделите слово, и рядом появится небольшая панель: там жирный шрифт, *курсив*, заголовок, цитата, сноска¹ и картинка. Карандаш наверху выключает правку, чтобы ничего не задеть во время чтения.
 
 Страницы листаются стрелками, колёсиком мыши или щелчком сбоку от книги. Кнопки гаснут сами, пока вы читаете, и возвращаются, когда вы двигаете мышь.
 
@@ -367,7 +369,7 @@ async function closeBook() {
   $('reader').hidden = true;
   $('library').hidden = false;
   setTheme();
-  $('tools').hidden = true;
+  hideTools();
   showLibrary();
 }
 $('b-back').onclick = closeBook;
@@ -378,20 +380,23 @@ function setEditing(on, save = true) {
   if (on && readOnly) { toast('Книга открыта в другой вкладке. Правьте там или закройте ту вкладку и откройте книгу заново.'); on = false; }
   editing = on;
   page.contentEditable = on;
+  dressPics();
   $('b-edit').setAttribute('aria-pressed', on);
   $('b-edit').title = on ? 'Правка включена. Нажмите, чтобы только читать' : 'Только чтение. Нажмите, чтобы править';
-  $('tools').hidden = true;
+  hideTools();
   if (save) { look.edit = on; applyLook(true); toast(on ? 'Правка включена: щёлкните в текст' : 'Только чтение: в тексте ничего не заденете'); }
 }
 $('b-edit').onclick = () => setEditing(!editing);
 
 async function openChapter(id, block = 0) {
-  if (document.activeElement === page) page.blur();
+  if (page.contains(document.activeElement)) document.activeElement.blur();
   if (!await flush()) return;
   cur = id;
   page.innerHTML = clean(chapters.get(id).html);
   page.lang = book.lang || 'ru';
-  $('tools').hidden = $('note').hidden = true;
+  dressPics();
+  await Promise.all([...page.querySelectorAll('img')].map(i => i.decode().catch(() => {}))); // без размеров картинок страницы посчитаются неверно
+  hideTools(); $('note').hidden = true;
   const i = book.order.indexOf(id);
   $('prev').disabled = i === 0;
   $('next').textContent = i < book.order.length - 1 ? 'Дальше: ' + chapters.get(book.order[i + 1]).title : 'Сохранить EPUB';
@@ -441,7 +446,7 @@ function layout() {
   const px = small ? Math.round((room - text) / 2) : Math.round(Math.min(Math.max(32, text * .15), (room / cols - text) / 2)), leaf = text + px * 2, gap = cols === 2 ? px * 2 : 48;
   const inner = Math.floor(leaf * cols) - px * 2;
   r.classList.toggle('spread', cols === 2); r.classList.toggle('single', cols === 1);
-  for (const [k, v] of [['width', inner + px * 2 + 'px'], ['--px', px + 'px'], ['--gap', gap + 'px'], ['--cols', cols], ['--pt', small ? '48px' : '68px'], ['--pb', small ? '44px' : '62px']]) b.style.setProperty(k, v);
+  for (const [k, v] of [['width', inner + px * 2 + 'px'], ['--px', px + 'px'], ['--gap', gap + 'px'], ['--cols', cols], ['--pt', small ? '48px' : '68px'], ['--pb', small ? '44px' : '62px'], ['--ch', h - (small ? 92 : 130) + 'px']]) b.style.setProperty(k, v);
   step = inner + gap;
   Object.assign($('l-width'), { min: 16, max: Math.max(17, Math.floor(most / look.size)), value: Math.round(text / look.size) });
   measure();
@@ -460,7 +465,7 @@ function showPage(n) {
 }
 const calm = matchMedia('(prefers-reduced-motion:reduce)');
 async function flipPage(d) {
-  $('tools').hidden = $('note').hidden = true;
+  hideTools(); $('note').hidden = true;
   const i = book.order.indexOf(cur);
   if (pg + d >= 0 && pg + d < pages) showPage(pg + d);
   else if (book.order[i + d]) await openChapter(book.order[i + d], d < 0 ? Infinity : 0);
@@ -509,7 +514,7 @@ scroller.onscroll = () => {
     const want = pg * step, now = scroller.scrollLeft;
     if (Math.abs(now - want) > 2) { measure(); return showPage(now > want ? Math.ceil((now - 2) / step) : Math.floor((now + 2) / step)); } // курсор ушёл на соседнюю страницу
   }
-  $('tools').hidden = $('note').hidden = true;
+  hideTools(); $('note').hidden = true;
   progress();
 };
 function progress() {
@@ -537,7 +542,8 @@ const status = (t, stay) => { $('s-save').textContent = t; $('s-save').classList
 /* ---------- Сохранение ---------- */
 page.addEventListener('input', () => {
   if (!book) return;
-  page.querySelectorAll('[style]').forEach(e => e.removeAttribute('style')); // Chrome оставляет стили при склейке абзацев
+  dressPics();
+  page.querySelectorAll('[style]:not(img)').forEach(e => e.removeAttribute('style')); // Chrome оставляет стили при склейке абзацев
   dirty = true;
   measure();
   progress();
@@ -698,6 +704,9 @@ try { document.execCommand('defaultParagraphSeparator', false, 'p'); document.ex
 page.addEventListener('paste', e => {
   e.preventDefault();
   if (!editing) return;
+  const pics = [...e.clipboardData.files].filter(isPic);
+  if (pics.length && !plain(newBody(e.clipboardData.getData('text/html'))) && !e.clipboardData.getData('text/plain').trim()) return addPics(pics, blockAt(getSelection().anchorNode));
+  if (e.target.closest?.('figcaption')) return document.execCommand('insertText', false, e.clipboardData.getData('text/plain').replace(/\s+/g, ' ').trim());
   const html = e.clipboardData.getData('text/html'), text = e.clipboardData.getData('text/plain');
   if (html) {
     const root = newBody(clean(html));
@@ -710,12 +719,22 @@ page.addEventListener('paste', e => {
 });
 page.addEventListener('dragstart', e => e.preventDefault());
 
+const small = () => innerWidth <= 760;
+/** На телефоне панель стоит внизу, над клавиатурой, если она открыта. */
+function dock(t) {
+  const v = window.visualViewport || { offsetTop: 0, height: innerHeight };
+  t.style.top = v.offsetTop + v.height - t.offsetHeight - 14 + 'px';
+  t.style.left = (innerWidth - t.offsetWidth) / 2 + 'px';
+}
+window.visualViewport?.addEventListener('resize', () => { for (const x of ['tools', 'pic']) if (!$(x).hidden && small()) dock($(x)); });
+function hideTools() { $('tools').hidden = $('pic').hidden = true; page.querySelector('figure.sel')?.classList.remove('sel'); }
 function placeTools() {
   const s = getSelection(), t = $('tools');
-  if (!book || !editing || !s.rangeCount || s.isCollapsed || !page.contains(s.anchorNode) || !page.contains(s.focusNode)) { t.hidden = true; return; }
+  if (!book || !editing || !s.rangeCount || s.isCollapsed || !page.contains(s.anchorNode) || !page.contains(s.focusNode) || s.anchorNode.parentElement.closest('figure')) { t.hidden = true; return; }
   const r = s.getRangeAt(0).getBoundingClientRect();
   t.hidden = false;
   const above = r.top - t.offsetHeight - 10, touch = matchMedia('(pointer:coarse)').matches;
+  if (small()) return dock(t);
   t.style.top = Math.max(64, above > 60 && !touch ? above : Math.min(r.bottom + (touch ? 28 : 10), innerHeight - t.offsetHeight - 8)) + 'px';
   t.style.left = Math.max(8, Math.min(r.left + r.width / 2 - t.offsetWidth / 2, innerWidth - t.offsetWidth - 8)) + 'px';
 }
@@ -727,6 +746,7 @@ $('tools').onclick = e => {
   const cmd = e.target.closest('button')?.dataset.cmd;
   if (!cmd) return;
   if (cmd === 'note') return addNote();
+  if (cmd === 'pic') return pickPic(getSelection().getRangeAt(0).endContainer);
   if (cmd === 'bold' || cmd === 'italic') document.execCommand(cmd);
   else {
     let el = getSelection().anchorNode;
@@ -749,7 +769,7 @@ function addNote() {
   const map = pullNotes(page);
   map.set('new', li);
   pushNotes(page, map);
-  $('tools').hidden = true;
+  hideTools();
   page.dispatchEvent(new Event('input'));
   const target = document.getElementById(sup.firstChild.getAttribute('href').slice(1));
   const sel = document.createRange();
@@ -757,6 +777,150 @@ function addNote() {
   page.focus({ preventScroll: true });
   getSelection().removeAllRanges(); getSelection().addRange(sel);
   reveal(sel);
+}
+
+/* ---------- Картинки: <figure class="small|mid|big"><img><figcaption></figcaption></figure> ---------- */
+/** Абзац верхнего уровня, в котором лежит узел. */
+function blockAt(n) { while (n && n.parentNode !== page) n = n.parentNode; return n || null; }
+/** Служебные атрибуты живут только на экране, clean() их не сохраняет. */
+function dressPics() {
+  for (const f of page.querySelectorAll('figure')) {
+    f.contentEditable = 'false';
+    const c = f.querySelector('figcaption'), im = f.querySelector('img');
+    if (c) c.contentEditable = editing ? 'true' : 'false';
+    if (!im || im.style.length) continue;
+    const fit = () => { im.style.setProperty('--r', im.naturalWidth / im.naturalHeight || 1); if (book) { measure(); progress(); } };
+    if (im.complete && im.naturalWidth) im.style.setProperty('--r', im.naturalWidth / im.naturalHeight); else im.addEventListener('load', fit, { once: true });
+  }
+}
+/** Уменьшает до 1600 точек. Перерисовка заодно убирает из снимка место и дату съёмки. */
+async function shrinkPic(file) {
+  let im;
+  try { im = await createImageBitmap(file); } catch { throw new Error(/hei[cf]/i.test(file.type + file.name) ? 'этот браузер не читает HEIC, сохраните снимок как JPG' : 'эта картинка не открылась, попробуйте JPG или PNG'); }
+  const k = Math.min(1, 1600 / Math.max(im.width, im.height)), c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k));
+  const g = c.getContext('2d');
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(im, 0, 0, c.width, c.height);
+  if (!/jpe?g|hei[cf]/i.test(file.type)) { const d = g.getImageData(0, 0, c.width, c.height).data; for (let i = 3; i < d.length; i += 4) if (d[i] < 250) return c.toDataURL('image/png'); }
+  return c.toDataURL('image/jpeg', .87);
+}
+let picPlace = null, picOld = null;
+function pickPic(node, old) {
+  picPlace = blockAt(node); picOld = old || null;
+  hideTools();
+  $('pic-file').multiple = !old;
+  $('pic-file').click();
+}
+$('pic-file').onchange = async e => {
+  const files = [...e.target.files];
+  e.target.value = '';
+  if (!files.length) return;
+  if (!picOld) return addPics(files, picPlace);
+  try { const src = await shrinkPic(files[0]), im = picOld.querySelector('img'); if (!page.contains(im)) return; im.removeAttribute('style'); im.src = src; page.dispatchEvent(new Event('input')); await im.decode(); selectPic(picOld); } catch (x) { toast(x.message[0].toUpperCase() + x.message.slice(1)); }
+};
+/** Ставит картинки после абзаца. Без места: после первого видимого. */
+async function addPics(files, after) {
+  if (!editing) return toast('Чтобы добавить картинку, включите правку карандашом');
+  const id = cur;
+  let last = null;
+  for (const file of files) {
+    let src;
+    try { src = await shrinkPic(file); } catch (x) { toast(x.message[0].toUpperCase() + x.message.slice(1)); continue; }
+    if (cur !== id) return;
+    const f = document.createElement('figure'), im = document.createElement('img');
+    f.className = 'mid'; im.alt = ''; im.src = src;
+    f.append(im);
+    await im.decode().catch(() => {});
+    let at = last || (after && page.contains(after) ? after : blocks()[topBlock()]) || page.lastElementChild;
+    if (at?.closest('section.notes')) at = page.querySelector('section.notes').previousElementSibling; // в сносках картинкам не место
+    if (at) at.after(f); else page.prepend(f);
+    if (!f.nextElementSibling || f.nextElementSibling.matches('section')) { const p = document.createElement('p'); p.append(document.createElement('br')); f.after(p); } // чтобы было куда поставить курсор
+    last = f;
+  }
+  if (!last) return;
+  page.dispatchEvent(new Event('input'));
+  selectPic(last);
+}
+function selectPic(f) {
+  hideTools();
+  if (f.tagName !== 'FIGURE') { const g = document.createElement('figure'); g.className = 'mid'; g.append(f.querySelector('img')); f.replaceWith(g); f = g; dressPics(); }
+  reveal(f);
+  // Прокрутка к картинке прячет панели, поэтому показываем их после неё
+  setTimeout(() => {
+    if (!page.contains(f)) return;
+    f.classList.add('sel');
+    const t = $('pic'), r = f.querySelector('img').getBoundingClientRect(), all = f.getBoundingClientRect();
+    t.hidden = false;
+    t.querySelectorAll('[data-size]').forEach(b => b.setAttribute('aria-pressed', f.classList.contains(b.dataset.size)));
+    if (small()) return dock(t);
+    const below = all.bottom + 12;
+    t.style.top = Math.max(64, below + t.offsetHeight < innerHeight - 8 ? below : r.top - t.offsetHeight - 12 > 60 ? r.top - t.offsetHeight - 12 : r.bottom - t.offsetHeight - 12) + 'px';
+    t.style.left = Math.max(8, Math.min(r.left + r.width / 2 - t.offsetWidth / 2, innerWidth - t.offsetWidth - 8)) + 'px';
+  }, 60);
+}
+$('pic').addEventListener('pointerdown', e => e.preventDefault());
+$('pic').onclick = e => {
+  const b = e.target.closest('button'), f = page.querySelector('figure.sel');
+  if (!b || !f) return;
+  const done = () => page.dispatchEvent(new Event('input'));
+  if (b.dataset.size) { f.className = b.dataset.size; done(); return selectPic(f); }
+  if (b.dataset.pic === 'swap') return pickPic(f, f);
+  if (b.dataset.pic === 'text') {
+    let c = f.querySelector('figcaption');
+    if (!c) { c = document.createElement('figcaption'); f.append(c); dressPics(); measure(); }
+    hideTools();
+    reveal(c);
+    c.focus({ preventScroll: true });
+    getSelection().selectAllChildren(c);
+    return;
+  }
+  const next = f.nextSibling, id = cur;
+  hideTools();
+  f.remove(); done();
+  toast('Картинка удалена', 'Вернуть', () => { if (cur !== id || (next && next.parentNode !== page)) return toast('Не получилось вернуть: глава уже изменилась'); page.insertBefore(f, next); done(); reveal(f); });
+};
+// Подпись в одну строку: Enter возвращает в текст под картинкой
+page.addEventListener('keydown', e => {
+  const f = e.key === 'Enter' && e.target.closest?.('figcaption')?.parentElement;
+  if (!f) return;
+  e.preventDefault();
+  const to = f.nextElementSibling;
+  e.target.blur();
+  if (!to) return;
+  page.focus({ preventScroll: true });
+  getSelection().collapse(to, 0);
+});
+page.addEventListener('click', e => {
+  if (!editing || e.target.tagName !== 'IMG') return;
+  const f = e.target.closest('figure'), p = blockAt(e.target);
+  if (f) selectPic(f);
+  else if (p?.tagName === 'P' && !plain(p) && p.querySelectorAll('img').length === 1) selectPic(p);
+});
+document.addEventListener('pointerdown', e => { if (!$('pic').hidden && !e.target.closest('#pic,#page figure img')) hideTools(); });
+
+/* Перетаскивание: линия показывает, между какими абзацами встанет картинка */
+const picsOnly = e => { const i = [...(e.dataTransfer?.items || [])].filter(x => x.kind === 'file'); return i.length > 0 && i.every(x => /^image\//.test(x.type)); };
+/** Место под указателем: { after, rect, top }. */
+function dropPlace(x, y) {
+  let best = null;
+  const v = scroller.getBoundingClientRect();
+  for (const b of page.children) for (const r of b.matches('section') ? [] : b.getClientRects()) {
+    if (r.right < v.left + 2 || r.left > v.right - 2 || !r.height) continue;
+    const far = Math.max(0, r.left - x, x - r.right) * 4 + Math.max(0, r.top - y, y - r.bottom);
+    if (!best || far < best.far) best = { far, b, r };
+  }
+  if (!best) return null;
+  const up = y < best.r.top + best.r.height / 2 && best.b.previousElementSibling;
+  return { after: up || best.b, rect: best.r, top: up ? best.r.top : best.r.bottom };
+}
+function showDropLine(e) {
+  const on = book && editing && isFiles(e) && picsOnly(e), p = on && dropPlace(e.clientX, e.clientY), l = $('pic-line');
+  l.hidden = !p;
+  if (!p) return false;
+  $('drop').hidden = true;
+  Object.assign(l.style, { left: p.rect.left + 'px', width: p.rect.width + 'px', top: p.top - 1 + 'px' });
+  return true;
 }
 
 /* Ссылки и сноски */
@@ -792,7 +956,7 @@ function openFind() {
   $('b-find').setAttribute('aria-expanded', 'true');
   const s = getSelection();
   if (page.contains(s.anchorNode) && !s.isCollapsed && s.toString().length < 60 && !/\n/.test(s.toString())) $('f-q').value = s.toString();
-  $('tools').hidden = true;
+  hideTools();
   $('f-q').focus(); $('f-q').select();
   search();
 }
@@ -931,7 +1095,7 @@ $('d-epub').onclick = async () => {
   try { await flush(); download(await buildEpub(book, inOrder()), 'epub'); b.textContent = 'Скачано'; } catch (e) { console.error(e); b.textContent = 'Не получилось'; $('d-kindle').textContent = 'Книга не собралась: ' + e.message; }
   setTimeout(() => { b.disabled = false; b.textContent = 'Скачать EPUB'; }, 1800);
 };
-$('d-md').onclick = async () => { await flush(); download(new Blob([inOrder().map(c => htmlToMd(c.html)).join('\n')], { type: 'text/markdown' }), 'md'); };
+$('d-md').onclick = async () => { await flush(); if (inOrder().some(c => /<img/i.test(c.html))) toast('В .md картинки не попадают, только подписи. Целиком книга сохраняется в EPUB'); download(new Blob([inOrder().map(c => htmlToMd(c.html)).join('\n')], { type: 'text/markdown' }), 'md'); };
 
 applyLook();
 showLibrary().then(remindCopy);

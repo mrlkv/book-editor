@@ -10,6 +10,8 @@ p.center{text-align:center;text-indent:0}
 blockquote{margin:1em 1.4em}
 hr{border:0;border-top:1px solid;width:20%;margin:1.5em auto}
 img{max-width:100%;height:auto}
+figure{margin:1.2em 0;padding:0;text-align:center;page-break-inside:avoid;break-inside:avoid}
+figcaption{font-size:.85em;font-style:italic;text-align:center;text-indent:0;margin-top:.4em}
 table{border-collapse:collapse;margin:1em 0}td,th{border:1px solid;padding:.3em .5em}
 sup{font-size:.75em;line-height:0}
 .notes{margin-top:2.5em;border-top:1px solid;padding-top:1em;font-size:.9em}
@@ -109,7 +111,7 @@ async function buildEpub(book, chapters) {
   add('cover', 'cover.xhtml', page(book.title, `<div class="cover"><img src="${coverFile}" alt="Обложка"/></div>`, ' epub:type="cover"'));
   add('titlepage', 'title.xhtml', page(book.title, `<div class="titlepage">${book.author ? `<p>${esc(book.author)}</p>` : ''}<h1>${esc(book.title)}</h1>${book.translator ? `<p>Перевод: ${esc(book.translator)}</p>` : ''}</div>`, ' epub:type="titlepage"'));
 
-  const images = new Map();
+  const images = new Map(), ratios = new Map();
   const ser = new XMLSerializer();
   let no = 0;
   for (const ch of chapters) {
@@ -136,11 +138,20 @@ async function buildEpub(book, chapters) {
           const k = /^data:image\/(\w+)/i.exec(d)[1].toLowerCase();
           const f = `images/img${images.size + 1}.${k === 'jpeg' ? 'jpg' : k}`;
           o.file(f, dataToBytes(d));
+          const size = new Image(); size.src = d; await size.decode();
+          ratios.set(f, size.naturalWidth / size.naturalHeight);
           manifest.push(`<item id="img${images.size + 1}" href="${f}" media-type="image/${k}"/>`);
           images.set(src, f);
         } catch { images.set(src, null); }
       }
       if (images.get(src)) im.setAttribute('src', images.get(src)); else im.remove();
+    }
+    // Ширина в долях страницы, а высокую картинку сужаем, чтобы влезла целиком вместе с подписью
+    for (const f of root.querySelectorAll('figure')) {
+      const im = f.querySelector('img');
+      if (!im) { f.remove(); continue; }
+      const r = ratios.get(im.getAttribute('src')) || 1;
+      im.setAttribute('style', `width:${Math.min({ small: 40, big: 100 }[f.className] || 65, Math.round(r * 120))}%`);
     }
     const body = [...root.childNodes].map(n => ser.serializeToString(n)).join('\n');
     if (!body.trim()) continue;

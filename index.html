@@ -93,14 +93,20 @@
     <label class="check"><input type="checkbox" id="l-spell"> Подчёркивать ошибки</label>
   </div>
   <div id="tools" class="pop" hidden role="toolbar" aria-label="Оформление">
-    <button data-cmd="bold" title="Жирный (Ctrl+B)"><b>Ж</b></button><button data-cmd="italic" title="Курсив (Ctrl+I)"><i>К</i></button><button data-cmd="h2" title="Подзаголовок">Заголовок</button><button data-cmd="blockquote" title="Цитата">Цитата</button><button data-cmd="note" title="Сноска после выделенного">Сноска</button>
+    <button data-cmd="bold" title="Жирный (Ctrl+B)"><b>Ж</b></button><button data-cmd="italic" title="Курсив (Ctrl+I)"><i>К</i></button><button data-cmd="h2" title="Подзаголовок">Заголовок</button><button data-cmd="blockquote" title="Цитата">Цитата</button><button data-cmd="note" title="Сноска после выделенного">Сноска</button><button data-cmd="pic" title="Картинка после этого абзаца">Картинка</button>
   </div>
+  <div id="pic" class="pop" hidden role="toolbar" aria-label="Картинка">
+    <div><button data-size="small">Мелко</button><button data-size="mid">Средне</button><button data-size="big">Крупно</button></div>
+    <div><button data-pic="text">Подпись</button><button data-pic="swap">Заменить</button><button data-pic="drop">Удалить</button></div>
+  </div>
+  <div id="pic-line" hidden></div>
   <div id="note" class="pop" hidden></div>
 </div>
 
 <div id="menu" class="pop menu" hidden role="menu"></div>
 <div id="toast" hidden role="status"><span></span><button></button></div>
 <div id="drop" hidden><p>Отпустите файлы</p></div>
+<input type="file" id="pic-file" accept="image/*" hidden>
 <input type="file" id="file" multiple accept=".md,.markdown,.txt,.epub,.docx,.doc,.odt,.rtf,.fb2,.zip,.html,.htm,.json" hidden>
 <input type="file" id="file-cover" accept="image/png,image/jpeg,image/webp" hidden>
 

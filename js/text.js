@@ -42,6 +42,21 @@ function clean(input) {
         if (s.querySelector('li')) parent.append(s);
         continue;
       }
+      if (tag === 'FIGURE') {
+        // Картинка с подписью: ровно один рисунок и ничего, кроме подписи
+        const pics = n.getElementsByTagName('img'), cap = n.getElementsByTagName('figcaption')[0];
+        const src = pics.length === 1 ? pics[0].getAttribute('src') || '' : '';
+        if (okImg.test(src) && plain(n) === (cap ? plain(cap) : '')) {
+          const f = doc.createElement('figure'), im = doc.createElement('img');
+          f.className = ['small', 'big'].find(c => n.classList.contains(c)) || 'mid';
+          im.setAttribute('src', src);
+          im.setAttribute('alt', (cap && plain(cap)) || pics[0].getAttribute('alt') || '');
+          f.append(im);
+          if (cap && plain(cap)) { const c = doc.createElement('figcaption'), box = newBody(clean(cap.innerHTML)); c.append(...(box.children.length === 1 && box.firstElementChild.tagName === 'P' ? box.firstElementChild.childNodes : [plain(cap)])); f.append(c); }
+          parent.append(f);
+          continue;
+        }
+      }
       if (KEEP_BLOCK.has(tag) || (isBlock(n) && !hasBlocks(n))) {
         const el = doc.createElement(KEEP_BLOCK.has(tag) ? tag : 'P');
         if (centered && /^(P|H\d)$/.test(el.tagName)) el.className = 'center';
@@ -269,6 +284,7 @@ function htmlToMd(html) {
       return;
     }
     if (tag === 'BLOCKQUOTE') { const at = out.length; if (el.children.length) [...el.children].forEach(block); else out.push(inline(el)); const q = out.splice(at).join('\n\n'); return out.push(q.split('\n').map(l => ('> ' + l).trimEnd()).join('\n')); }
+    if (tag === 'FIGURE') { const c = el.querySelector('figcaption'), t = c && inline(c).trim(); if (t) out.push(/^\*.*\*$/.test(t) ? t : `*${t}*`); return; }
     if (/^(UL|OL)$/.test(tag)) return [...el.children].forEach((li, i) => out.push((tag === 'OL' ? i + 1 + '. ' : '• ') + inline(li).trim()));
     if (tag === 'TABLE') {
       const rows = [...el.rows].map(r => '| ' + [...r.cells].map(c => inline(c).replace(/\n/g, ' ').trim()).join(' | ') + ' |');
@@ -352,6 +368,7 @@ function decode(buf) {
   try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { return new TextDecoder('windows-1251').decode(buf); }
 }
 
+const isPic = f => /^image\//.test(f.type) || /\.(jpe?g|png|gif|webp|heic|heif|avif|bmp)$/i.test(f.name || '');
 /** Возвращает {chapters:[{title,html}], meta:{}} или бросает Error с понятным текстом. */
 async function readBookFile(file, whole) {
   const ext = (/\.([^.]+)$/.exec(file.name) || [, ''])[1].toLowerCase();
@@ -364,6 +381,7 @@ async function readBookFile(file, whole) {
     if (bookTitle && !meta.title) meta.title = bookTitle;
     return { chapters, meta };
   }
+  if (isPic(file)) throw new Error('картинку добавляют в открытую книгу: включите правку и бросьте её между абзацами');
   if (ext === 'pdf') throw new Error('из PDF текст достаётся с ошибками, лучше взять .docx или .epub');
   if (ext === 'pages') throw new Error('сохраните его в Pages через «Экспортировать» как Word или EPUB');
   if (!['md', 'markdown', 'txt'].includes(ext)) throw new Error('этот формат не открывается, подойдут .docx, .md, .txt, .epub, .fb2, .odt, .rtf и .html');
