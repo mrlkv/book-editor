@@ -54,7 +54,7 @@ a{color:var(--accent)}
 #desk{display:flex;align-items:center;justify-content:center;min-height:0}
 .turn{flex:1 1 0;align-self:stretch;min-width:48px;border:0;background:none;cursor:pointer;display:grid;place-items:center;color:var(--ink)}
 .turn svg{width:34px;height:34px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;opacity:.35;transition:opacity .2s}
-.turn:hover svg{opacity:1}
+.turn:focus-visible{outline:0}.turn:hover svg,.turn:focus-visible svg{opacity:1}
 #t-prev{justify-items:start;padding-left:20px}#t-next{justify-items:end;padding-right:20px}
 .turn:disabled{visibility:hidden}
 #book{position:relative;color:var(--pen);height:100%;display:grid;grid-template-rows:var(--pt) minmax(0,1fr) var(--pb);padding:0 var(--px);flex:none}
