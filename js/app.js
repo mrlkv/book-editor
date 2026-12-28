@@ -237,7 +237,7 @@ async function takeFiles(list) {
   const title = meta.title || (only && !/^(glav|глав|chapter|ch\b)/i.test(only) ? only : 'Новая книга');
   // В готовой книге порядок уже верный, а номера могут начинаться заново в каждой части
   const chapters = (parts.some(p => p.ordered) ? found : byNumber(found)).map(c => ({ id: uid(), book: id, title: c.title, html: c.html }));
-  const b = { id, title, author: meta.author || '', translator: meta.translator || '', lang: ['ru', 'uk', 'be', 'kk', 'en'].includes(meta.lang) ? meta.lang : 'ru', cover: meta.cover || '', color: books.length % COVERS.length, order: chapters.map(c => c.id), created: Date.now(), updated: Date.now(), pos: null };
+  const b = { id, title, author: meta.author || '', translator: meta.translator || '', lang: /^[a-z]{2}$/.test(meta.lang || '') ? meta.lang : 'ru', cover: meta.cover || '', color: books.length % COVERS.length, order: chapters.map(c => c.id), created: Date.now(), updated: Date.now(), pos: null };
   try { await db.save(b, chapters); } catch (e) { return toast('Не получилось сохранить книгу: в браузере мало места или хранение запрещено.'); }
   navigator.storage?.persist?.();
   await openBook(id);
@@ -341,6 +341,7 @@ async function openBook(id) {
   const b = await db.book(id);
   if (!b) return showLibrary();
   const list = await db.chapters(id);
+  b.lang = langOf(list, b.lang);
   readOnly = false;
   if (navigator.locks) {
     await new Promise(ok => navigator.locks.request('shimo-' + id, { ifAvailable: true }, l => {
@@ -1048,7 +1049,7 @@ $('b-save').onclick = () => bookDialog(true);
 $('b-look').onclick = () => { $('look').hidden = !$('look').hidden; };
 function bookDialog(saving) {
   $('d-head').textContent = saving ? 'Сохранить книгу' : 'О книге';
-  for (const k of ['title', 'author', 'translator', 'lang']) $('m-' + k).value = book[k] || '';
+  for (const k of ['title', 'author', 'translator']) $('m-' + k).value = book[k] || '';
   drawDialogCover();
   $('d-book').showModal();
   if (book.title === 'Новая книга') $('m-title').select();
@@ -1060,9 +1061,8 @@ function drawDialogCover() {
   $('d-colors').replaceChildren(...COVERS.map((c, i) => { const b = document.createElement('button'); b.type = 'button'; b.style.background = c.dot; b.title = b.ariaLabel = c.name; b.setAttribute('aria-pressed', i === (book.color || 0)); b.onclick = () => { book.color = i; drawDialogCover(); }; return b; }));
 }
 let coverT;
-for (const k of ['title', 'author', 'translator', 'lang']) $('m-' + k).addEventListener('input', e => {
+for (const k of ['title', 'author', 'translator']) $('m-' + k).addEventListener('input', e => {
   book[k] = e.target.value.trim() || (k === 'title' ? 'Без названия' : '');
-  if (k === 'lang') page.lang = book.lang;
   fillBar();
   clearTimeout(coverT);
   coverT = setTimeout(() => { if (book && !book.cover) drawDialogCover(); }, 200);

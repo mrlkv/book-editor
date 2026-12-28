@@ -369,6 +369,19 @@ function decode(buf) {
   try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { return new TextDecoder('windows-1251').decode(buf); }
 }
 
+/** Язык нужен для переносов и для читалки. Узнаём по буквам, а если их мало, верим тому, что записано в книге. */
+function langOf(chapters, known = 'ru') {
+  let t = '';
+  for (const c of chapters) { t += c.html.replace(/<[^>]*>/g, ' '); if (t.length > 60000) break; }
+  const n = re => (t.match(re) || []).length;
+  const cyr = n(/[а-яё]/gi), lat = n(/[a-z]/gi), han = n(/[\u4e00-\u9fff]/g), kana = n(/[\u3040-\u30ff]/g), hangul = n(/[\uac00-\ud7af]/g);
+  const top = Math.max(cyr, lat, han * 3, kana * 3, hangul * 3);
+  if (top < 40) return known;
+  if (top === cyr) return n(/ў/gi) > cyr * .002 ? 'be' : n(/[әғқңұһ]/gi) > cyr * .01 ? 'kk' : n(/[їєґі]/gi) > cyr * .01 ? 'uk' : /^(bg|sr|mk|ky|tg|mn|tt)$/.test(known) ? known : 'ru';
+  if (top === lat) return /^(ru|uk|be|kk|bg|sr|mk|ky|tg|mn|tt|zh|ja|ko)$/.test(known) ? 'en' : known;
+  return kana * 10 > han ? 'ja' : top === hangul * 3 ? 'ko' : 'zh';
+}
+
 const isPic = f => !/\.djvu?$/i.test(f.name || '') && (/^image\//.test(f.type) || /\.(jpe?g|png|gif|webp|heic|heif|avif|bmp)$/i.test(f.name || ''));
 /** Возвращает {chapters:[{title,html}], meta:{}} или бросает Error с понятным текстом. */
 async function readBookFile(file, whole) {
