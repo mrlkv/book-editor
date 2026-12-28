@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Shímò</title>
+<meta name="description" content="Читалка, в которой можно править перевод и сохранить его в EPUB для Kindle.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="img/icon.png">
+<link rel="apple-touch-icon" href="img/icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<script>try{const l=JSON.parse(localStorage.getItem('shimo')||'{}');document.documentElement.dataset.theme=(l.paper||(matchMedia('(prefers-color-scheme:dark)').matches?'night':'rice'))==='night'?'night':'day'}catch{document.documentElement.dataset.theme='day'}</script>
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<g id="i-back"><path d="M4 6.5h4v13H4zM10 4.5h4v15h-4zM16.2 7l3.6-1 3.2 12.6-3.6 1z"/></g>
+<g id="i-toc"><path d="M4 7h16M4 12h16M4 17h10"/></g>
+<g id="i-find"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></g>
+<g id="i-pen"><path d="M4 20l1-4.500L16 4.500l3.5 3.500L8.5 19z"/><path d="M13.5 7l3.5 3.5"/></g>
+<g id="i-save"><path d="M12 4v11M7.5 11l4.5 4.5 4.5-4.500M5 20h14"/></g>
+<g id="i-close"><path d="M6 6l12 12M18 6L6 18"/></g>
+<g id="i-left"><path d="M15 5l-7 7 7 7"/></g>
+<g id="i-right"><path d="M9 5l7 7-7 7"/></g>
+<g id="i-plus"><path d="M12 5v14M5 12h14"/></g>
+<g id="i-more"><circle cx="6" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="18" cy="12" r="1"/></g>
+</defs></svg>
+
+<main id="library">
+  <header class="top">
+    <div class="sign"><p class="brand">Shímò <span class="hz">拾墨</span></p><p id="lib-sub"></p></div>
+    <button class="btn" id="b-copy" hidden>Сохранить копию полки</button>
+  </header>
+  <section id="hello"><div>
+    <h1>Соберите перевод в книгу</h1>
+    <p>Бросьте сюда файлы с главами и читайте. Заметили неточность, поправьте её прямо на странице, а потом сохраните книгу для Kindle.</p>
+    <div class="row"><button class="btn main" id="pick">Выбрать файлы</button><button class="btn" id="demo">Открыть пример</button></div>
+    <p class="hand">подходят .md, .txt и .epub,<br>всё остаётся на вашем устройстве</p>
+  </div><img src="img/chrys.png" alt="">  </section>
+  <section id="shelf" hidden><div id="books"></div></section>
+</main>
+
+<div id="reader" hidden>
+  <header class="bar">
+    <button class="ico" id="b-back" aria-label="На полку" title="На полку"><svg><use href="#i-back"/></svg></button>
+    <button class="ico" id="b-toc" aria-label="Оглавление" title="Оглавление" aria-expanded="false"><svg><use href="#i-toc"/></svg></button>
+    <span id="s-save" role="status"></span>
+    <button class="ico" id="b-edit" aria-pressed="true" aria-label="Правка текста"><svg><use href="#i-pen"/></svg></button>
+    <button class="ico" id="b-find" aria-label="Найти и заменить" title="Найти и заменить (Ctrl+F)"><svg><use href="#i-find"/></svg></button>
+    <button class="ico aa" id="b-look" aria-label="Вид книги" title="Вид книги">Аа</button>
+    <button class="ico" id="b-save" aria-label="Сохранить EPUB" title="Сохранить EPUB"><svg><use href="#i-save"/></svg></button>
+  </header>
+  <div id="desk">
+    <button class="turn" id="t-prev" aria-label="Предыдущая страница"><svg><use href="#i-left"/></svg></button>
+    <div id="book">
+      <div class="head"><span id="h-book"></span><span id="h-ch"></span></div>
+      <div id="scroll" tabindex="-1">
+        <article id="page" aria-label="Текст главы"></article><i id="sizer"></i>
+        <nav class="flip"><button class="btn" id="prev">Назад</button><button class="btn" id="next">Дальше</button></nav>
+      </div>
+      <div class="foot"><span id="p-left"></span><span id="p-right"></span></div>
+    </div>
+    <button class="turn" id="t-next" aria-label="Следующая страница"><svg><use href="#i-right"/></svg></button>
+  </div>
+  <footer class="track"><div class="line"><i id="s-line"></i></div><span id="s-pos"></span></footer>
+  <div id="shade" hidden></div>
+  <aside id="toc" hidden aria-label="Оглавление">
+    <button id="toc-book" title="Название, автор и обложка"><span id="toc-cover"></span><span><b id="b-title"></b><small id="toc-author"></small></span></button>
+    <ol id="toc-list"></ol>
+    <div class="toc-foot"><button class="btn" id="add-files">Добавить файлы</button><button class="btn" id="add-empty">Пустая глава</button></div>
+  </aside>
+  <aside id="find" hidden aria-label="Поиск и замена">
+    <div class="find-head"><h2>Найти и заменить</h2><button class="ico" data-close="find" aria-label="Закрыть поиск"><svg><use href="#i-close"/></svg></button></div>
+    <label>Найти<input id="f-q" autocomplete="off" spellcheck="false"></label>
+    <label>Заменить на<input id="f-r" autocomplete="off" spellcheck="false"></label>
+    <label class="check"><input type="checkbox" id="f-case"> Учитывать большие буквы</label>
+    <label class="check"><input type="checkbox" id="f-whole"> Только слово целиком</label>
+    <div class="row"><button class="btn" id="f-one">Заменить</button><button class="btn" id="f-all">Заменить всё</button></div>
+    <p id="f-count" role="status"></p>
+    <div id="f-list"></div>
+  </aside>
+  <div id="look" class="pop" hidden>
+    <div class="opt"><span>Бумага</span><div class="dots" id="papers" role="group" aria-label="Бумага"></div></div>
+    <div class="opt"><span>Тушь</span><div class="dots" id="inks" role="group" aria-label="Цвет туши"></div></div>
+    <div class="seg" role="group" aria-label="Страницы"><button data-view="spread">Разворот</button><button data-view="page">Страница</button><button data-view="scroll">Лента</button></div>
+    <div class="seg" role="group" aria-label="Шрифт"><button data-font="Literata" style="font-family:Literata">Literata</button><button data-font="PT Serif Web" style="font-family:'PT Serif Web'">PT Serif</button><button data-font="Neucha" style="font-family:Neucha">От руки</button></div>
+    <label>Размер букв<input type="range" id="l-size" min="14" max="30" step="1"></label>
+    <label>Между строк<input type="range" id="l-line" min="1.3" max="2.1" step="0.05"></label>
+    <label id="l-wide">Ширина текста<input type="range" id="l-width" min="24" max="50" step="1"></label>
+    <label class="check"><input type="checkbox" id="l-just"> Ровный правый край</label>
+    <label class="check"><input type="checkbox" id="l-spell"> Подчёркивать ошибки</label>
+  </div>
+  <div id="tools" class="pop" hidden role="toolbar" aria-label="Оформление">
+    <button data-cmd="bold" title="Жирный (Ctrl+B)"><b>Ж</b></button><button data-cmd="italic" title="Курсив (Ctrl+I)"><i>К</i></button><button data-cmd="h2" title="Подзаголовок">Заголовок</button><button data-cmd="blockquote" title="Цитата">Цитата</button><button data-cmd="note" title="Сноска после выделенного">Сноска</button>
+  </div>
+  <div id="note" class="pop" hidden></div>
+</div>
+
+<div id="menu" class="pop menu" hidden role="menu"></div>
+<div id="toast" hidden role="status"><span></span><button></button></div>
+<div id="drop" hidden><p>Отпустите файлы</p></div>
+<input type="file" id="file" multiple accept=".md,.markdown,.txt,.epub,.json" hidden>
+<input type="file" id="file-cover" accept="image/png,image/jpeg,image/webp" hidden>
+
+<dialog id="d-book"><form method="dialog">
+  <h2 id="d-head">О книге</h2>
+  <div class="book-form">
+    <div class="cover-side"><div id="d-cover"></div><div id="d-colors" role="group" aria-label="Цвет обложки"></div><button type="button" class="btn" id="d-pick">Своя картинка</button><button type="button" class="btn" id="d-drawn" hidden>Вернуть рисованную</button></div>
+    <div><label>Название<input id="m-title" autocomplete="off"></label><label>Автор<input id="m-author" autocomplete="off"></label><label>Перевод<input id="m-translator" autocomplete="off"></label>
+    <label>Язык текста<select id="m-lang"><option value="ru">Русский</option><option value="uk">Украинский</option><option value="be">Белорусский</option><option value="kk">Казахский</option><option value="en">Английский</option></select></label></div>
+  </div>
+  <p class="small" id="d-kindle">Скачанный файл загрузите на страницу <a href="https://www.amazon.com/sendtokindle" target="_blank" rel="noopener">Send to Kindle</a>, и книга появится в читалке. Просто скопировать .epub по кабелю не получится: Kindle такие файлы не видит.</p>
+  <div class="row end"><button class="btn" value="cancel" type="button" id="d-cancel">Закрыть</button><button class="btn" type="button" id="d-md">Скачать .md</button><button class="btn main" type="button" id="d-epub">Скачать EPUB</button></div>
+</form></dialog>
+<dialog id="d-ask"><h2></h2><p></p><div class="row end"></div></dialog>
+
+<script src="vendor/markdown-it.min.js"></script>
+<script src="vendor/markdown-it-footnote.min.js"></script>
+<script src="vendor/jszip.min.js"></script>
+<script src="js/text.js"></script>
+<script src="js/epub.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
