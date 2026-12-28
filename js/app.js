@@ -221,9 +221,12 @@ async function takeFiles(list) {
   const copy = files.find(f => /\.json$/i.test(f.name));
   if (copy) return book ? toast('Копию полки бросайте на полку, а не в открытую книгу') : restoreCopy(copy);
   const parts = [], bad = [];
+  const slow = setTimeout(() => toast('Открываю…'), 700);
   for (const f of files) {
     try { parts.push(await readBookFile(f, files.length === 1 && !book)); } catch (e) { bad.push(`${f.name}: ${e.message}`); }
   }
+  clearTimeout(slow);
+  $('toast').hidden = true;
   if (bad.length) await ask(bad.length === 1 ? 'Файл не открылся' : 'Некоторые файлы не открылись', bad.join('; ') + '.', [['Понятно', true, true]]);
   if (!parts.length) return;
   const found = parts.flatMap(p => p.chapters);
@@ -232,7 +235,8 @@ async function takeFiles(list) {
   const id = uid();
   const only = files.length === 1 ? files[0].name.replace(/\.[^.]+$/, '').replace(/_/g, ' ') : '';
   const title = meta.title || (only && !/^(glav|глав|chapter|ch\b)/i.test(only) ? only : 'Новая книга');
-  const chapters = byNumber(found).map(c => ({ id: uid(), book: id, title: c.title, html: c.html }));
+  // В готовой книге порядок уже верный, а номера могут начинаться заново в каждой части
+  const chapters = (parts.some(p => p.ordered) ? found : byNumber(found)).map(c => ({ id: uid(), book: id, title: c.title, html: c.html }));
   const b = { id, title, author: meta.author || '', translator: meta.translator || '', lang: ['ru', 'uk', 'be', 'kk', 'en'].includes(meta.lang) ? meta.lang : 'ru', cover: meta.cover || '', color: books.length % COVERS.length, order: chapters.map(c => c.id), created: Date.now(), updated: Date.now(), pos: null };
   try { await db.save(b, chapters); } catch (e) { return toast('Не получилось сохранить книгу: в браузере мало места или хранение запрещено.'); }
   navigator.storage?.persist?.();

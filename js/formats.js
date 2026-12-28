@@ -365,15 +365,15 @@ function readHtml(buf) {
   return { html: body.innerHTML, meta };
 }
 /** Сноски на веб-страницах делают по-разному: номер-ссылка ведёт на пояснение ниже. Приводит их к общему виду. */
-function linkNotes(body) {
+function linkNotes(body, skip) {
   const doc = body.ownerDocument, notes = [], taken = new Set();
   const targets = new Map([...body.querySelectorAll('[id],a[name]')].flatMap(e => [[e.getAttribute('name'), e], [e.id, e]]).filter(([k]) => k));
   for (const a of body.querySelectorAll('a[href^="#"]')) {
     if (!/^[[(]?(\d{1,3}|\*{1,3})[\])]?$/.test(plain(a)) || [...taken].some(t => t.contains(a))) continue;
     const to = targets.get(a.getAttribute('href').slice(1));
-    if (!to || !(a.compareDocumentPosition(to) & 4)) continue; // пояснение всегда ниже номера
+    if (!to || skip?.has(to) || !(a.compareDocumentPosition(to) & 4)) continue; // пояснение всегда ниже номера
     const box = to.closest('li') || (/^(P|DIV|ASIDE)$/.test(to.tagName) ? to : to.closest('p,div'));
-    if (!box || taken.has(box) || box.contains(a) || box.querySelector('h1,h2,h3')) continue;
+    if (!box || taken.has(box) || box.contains(a) || box.querySelector('h1,h2,h3') || plain(box).length > 6000) continue;
     taken.add(box);
     for (const b of [...box.querySelectorAll('a')]) if (/^[[(]?(\d{1,3}|\*{1,3}|[↑↩\uFE0E\s]*)[\])]?$/.test(plain(b))) { const s = b.closest('sup'); (s && plain(s) === plain(b) ? s : b).remove(); }
     const sup = doc.createElement('sup'), ref = doc.createElement('a');
@@ -390,6 +390,7 @@ function linkNotes(body) {
     li.id = 'n' + (i + 1);
     if (box.tagName === 'P') li.append(box.cloneNode(true)); else li.append(...box.childNodes);
     ol.append(li);
+    for (const p of [li, li.firstElementChild]) if (p?.firstChild?.nodeType === 3) p.firstChild.data = p.firstChild.data.trimStart();
     const up = box.parentElement;
     box.remove();
     for (let e = up; e && e !== body && !plain(e) && !e.querySelector('img'); ) { const x = e; e = e.parentElement; x.remove(); }
@@ -399,7 +400,8 @@ function linkNotes(body) {
 }
 
 /** Узнаёт формат по содержимому: под именем .doc часто лежит RTF или HTML. */
-const FORMATS = /\.(md|markdown|txt|epub|docx|odt|fb2|fb2\.zip|rtf|html?|doc)$/i;
+const FORMATS = /\.(md|markdown|txt|epub|docx|odt|fb2|fb2\.zip|rtf|html?|doc|mobi|azw3?|prc|kfx|pdf)$/i;
+const KINDLE = /^(mobi|azw3?|prc|kfx)$/;
 async function readRich(file, ext) {
   const buf = await file.arrayBuffer(), head = new TextDecoder('latin1').decode(buf.slice(0, 400)).trimStart();
   if (/^\{\\rtf/.test(head)) return readRtf(buf);

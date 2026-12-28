@@ -310,6 +310,7 @@ function titleOf(root) {
     if (!/^H[1-4]$/.test(el.tagName)) { if (plain(el) || el.tagName === 'HR') break; continue; }
     const c = el.cloneNode(true);
     c.querySelectorAll('sup').forEach(s => s.remove());
+    c.querySelectorAll('br').forEach(b => b.replaceWith(' '));
     const s = plain(c);
     if (s) t.push(s);
   }
@@ -368,12 +369,19 @@ function decode(buf) {
   try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { return new TextDecoder('windows-1251').decode(buf); }
 }
 
-const isPic = f => /^image\//.test(f.type) || /\.(jpe?g|png|gif|webp|heic|heif|avif|bmp)$/i.test(f.name || '');
+const isPic = f => !/\.djvu?$/i.test(f.name || '') && (/^image\//.test(f.type) || /\.(jpe?g|png|gif|webp|heic|heif|avif|bmp)$/i.test(f.name || ''));
 /** Возвращает {chapters:[{title,html}], meta:{}} или бросает Error с понятным текстом. */
 async function readBookFile(file, whole) {
   const ext = (/\.([^.]+)$/.exec(file.name) || [, ''])[1].toLowerCase();
   const name = file.name.replace(/\.[^.]+$/, '').replace(/_/g, ' ');
   if (ext === 'epub') return readEpub(file);
+  if (KINDLE.test(ext)) return readMobi(file);
+  if (ext === 'pdf') {
+    const { html, meta } = await readPdf(file);
+    const { chapters } = splitChapters(html, name, false);
+    if (!chapters.length) throw new Error('в файле не нашлось текста');
+    return { chapters, meta };
+  }
   if (['docx', 'doc', 'odt', 'rtf', 'fb2', 'zip', 'html', 'htm'].includes(ext)) {
     const { html, meta } = await readRich(file, ext);
     const { chapters, bookTitle } = splitChapters(html, name.replace(/\.fb2$/i, ''), whole);
@@ -382,9 +390,8 @@ async function readBookFile(file, whole) {
     return { chapters, meta };
   }
   if (isPic(file)) throw new Error('картинку добавляют в открытую книгу: включите правку и бросьте её между абзацами');
-  if (ext === 'pdf') throw new Error('из PDF текст достаётся с ошибками, лучше взять .docx или .epub');
   if (ext === 'pages') throw new Error('сохраните его в Pages через «Экспортировать» как Word или EPUB');
-  if (!['md', 'markdown', 'txt'].includes(ext)) throw new Error('этот формат не открывается, подойдут .docx, .md, .txt, .epub, .fb2, .odt, .rtf и .html');
+  if (!['md', 'markdown', 'txt'].includes(ext)) throw new Error('этот формат не открывается, подойдут .epub, .fb2, .mobi, .azw3, .docx, .pdf, .md, .txt, .odt, .rtf и .html');
   let text = decode(await file.arrayBuffer()).replace(/^\ufeff/, '');
   const meta = {};
   const fm = /^---\n([\s\S]*?)\n---\n/.exec(text.replace(/\r\n?/g, '\n'));

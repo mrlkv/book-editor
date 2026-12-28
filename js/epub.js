@@ -1,4 +1,4 @@
-/* Сборка EPUB 3 (с оглавлением EPUB 2 для старых читалок), чтение EPUB и рисование обложки. */
+/* Сборка EPUB 3 (с оглавлением EPUB 2 для старых читалок), рисование обложки. */
 'use strict';
 
 const EPUB_CSS = `body{margin:0;padding:0}
@@ -178,47 +178,4 @@ ${book.translator ? `<dc:contributor id="translator">${esc(book.translator)}</dc
 <spine toc="ncx">${spine.join('')}</spine>
 </package>`);
   return zip.generateAsync({ type: 'blob', mimeType: 'application/epub+zip', compression: 'DEFLATE' });
-}
-
-async function readEpub(file) {
-  let zip;
-  try { zip = await JSZip.loadAsync(file); } catch { throw new Error('файл повреждён или это не EPUB'); }
-  const xml = async p => { const f = zip.file(p); if (!f) throw new Error('внутри EPUB не хватает файлов'); return new DOMParser().parseFromString(await f.async('string'), 'application/xml'); };
-  const all = (d, n) => [...d.getElementsByTagNameNS('*', n)];
-  const opfPath = all(await xml('META-INF/container.xml'), 'rootfile')[0].getAttribute('full-path');
-  const opf = await xml(opfPath);
-  const join = (from, rel) => decodeURIComponent(new URL(rel, 'http://x/' + from).pathname.slice(1));
-  const items = new Map(all(opf, 'item').map(i => [i.getAttribute('id'), { path: join(opfPath, i.getAttribute('href')), type: i.getAttribute('media-type'), props: i.getAttribute('properties') || '' }]));
-  const image = async path => {
-    const it = [...items.values()].find(i => i.path === path), f = zip.file(path);
-    return it && f && /^image\/(png|jpeg|gif|webp)$/.test(it.type) ? `data:${it.type};base64,` + await f.async('base64') : '';
-  };
-  const text = n => (all(opf, n)[0]?.textContent || '').trim();
-  const meta = { title: text('title'), author: all(opf, 'creator').map(c => c.textContent.trim()).join(', '), translator: text('contributor'), lang: text('language').slice(0, 2) };
-  const cid = all(opf, 'meta').find(m => m.getAttribute('name') === 'cover')?.getAttribute('content');
-  const cov = [...items.values()].find(i => /cover-image/.test(i.props)) || items.get(cid);
-  if (cov) meta.cover = await image(cov.path);
-
-  const names = new Map();
-  const nav = [...items.values()].find(i => /\bnav\b/.test(i.props)), ncx = [...items.values()].find(i => i.type === 'application/x-dtbncx+xml');
-  if (nav && zip.file(nav.path)) for (const a of all(await xml(nav.path), 'a')) { const p = join(nav.path, a.getAttribute('href') || ''); if (!names.has(p)) names.set(p, plain(a)); }
-  else if (ncx && zip.file(ncx.path)) for (const n of all(await xml(ncx.path), 'navPoint')) { const p = join(ncx.path, all(n, 'content')[0].getAttribute('src')); if (!names.has(p)) names.set(p, plain(all(n, 'text')[0])); }
-
-  const chapters = [];
-  for (const r of all(opf, 'itemref')) {
-    const it = items.get(r.getAttribute('idref'));
-    if (!it || /\bnav\b/.test(it.props) || !zip.file(it.path)) continue;
-    const raw = await zip.file(it.path).async('string');
-    let doc = new DOMParser().parseFromString(raw, 'application/xhtml+xml');
-    if (doc.getElementsByTagName('parsererror').length) doc = new DOMParser().parseFromString(raw, 'text/html');
-    const body = all(doc, 'body')[0];
-    if (!body || /cover|titlepage/.test(body.getAttribute('epub:type') || '')) continue;
-    for (const im of all(body, 'img')) im.setAttribute('src', await image(join(it.path, im.getAttribute('src') || '')));
-    const root = newBody(clean(body));
-    if (!plain(root) && !root.querySelector('img')) continue;
-    pushNotes(root, pullNotes(root));
-    chapters.push({ title: titleOf(root) || names.get(it.path) || 'Глава ' + (chapters.length + 1), html: root.innerHTML });
-  }
-  if (!chapters.length) throw new Error('в книге не нашлось текста');
-  return { chapters, meta };
 }
