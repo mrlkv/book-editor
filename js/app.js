@@ -1105,13 +1105,13 @@ function download(blob, ext, name = book.title) {
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
 const inOrder = () => book.order.map(id => chapters.get(id));
-$('d-epub').onclick = async () => {
-  const b = $('d-epub');
+for (const [ext, build, label] of [['epub', buildEpub, 'Скачать EPUB'], ['docx', buildDocx, 'Скачать Word']]) $('d-' + ext).onclick = async () => {
+  const b = $('d-' + ext);
   b.disabled = true; b.textContent = 'Собираю…';
-  try { await flush(); download(await buildEpub(book, inOrder()), 'epub'); b.textContent = 'Скачано'; } catch (e) { console.error(e); b.textContent = 'Не получилось'; $('d-kindle').textContent = 'Книга не собралась: ' + e.message; }
-  setTimeout(() => { b.disabled = false; b.textContent = 'Скачать EPUB'; }, 1800);
+  try { await flush(); download(await build(book, inOrder()), ext); b.textContent = 'Скачано'; } catch (e) { console.error(e); b.textContent = 'Не получилось'; $('d-kindle').textContent = 'Книга не собралась: ' + e.message; }
+  setTimeout(() => { b.disabled = false; b.textContent = label; }, 1800);
 };
-$('d-md').onclick = async () => { await flush(); if (inOrder().some(c => /<img/i.test(c.html))) toast('В .md картинки не попадают, только подписи. Целиком книга сохраняется в EPUB'); download(new Blob([inOrder().map(c => htmlToMd(c.html)).join('\n')], { type: 'text/markdown' }), 'md'); };
+$('d-md').onclick = async () => { await flush(); if (inOrder().some(c => /<img/i.test(c.html))) toast('В .md картинки не попадают, только подписи. Целиком книга сохраняется в EPUB и Word'); download(new Blob([inOrder().map(c => htmlToMd(c.html)).join('\n')], { type: 'text/markdown' }), 'md'); };
 
 applyLook();
 showLibrary().then(remindCopy);

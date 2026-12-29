@@ -3,7 +3,7 @@
    Новый файл программы нужно дописать в FILES. */
 const CACHE = 'shimo-app';
 const FILES = [
-  './', 'manifest.webmanifest', 'css/fonts.css', 'css/style.css', 'js/text.js', 'js/formats.js', 'js/epub.js', 'js/books.js', 'js/pdf.js', 'js/app.js',
+  './', 'manifest.webmanifest', 'css/fonts.css', 'css/style.css', 'js/text.js', 'js/formats.js', 'js/epub.js', 'js/docx.js', 'js/books.js', 'js/pdf.js', 'js/app.js',
   'vendor/markdown-it.min.js', 'vendor/markdown-it-footnote.min.js', 'vendor/jszip.min.js', 'vendor/mobi.js', 'vendor/pdf.min.js', 'vendor/pdf.worker.min.js',
   'fonts/literata-cyrillic-ext-italic.woff2',
   'fonts/literata-cyrillic-ext-normal.woff2',

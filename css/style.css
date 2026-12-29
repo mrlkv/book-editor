@@ -163,7 +163,7 @@ dialog h2{font:600 24px/1.2 Literata,serif;margin-bottom:18px}
 #d-colors{display:flex;justify-content:space-between}
 #d-colors button{width:26px;height:26px;padding:0;border:0;border-radius:50%;cursor:pointer}
 #d-colors button[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:2px}
-dialog .row.end{margin-top:18px}
+dialog .row.end{margin-top:18px}#d-book .row.end{gap:8px}#d-book .row.end .btn{padding:0 15px}#d-cancel{margin-right:auto}
 @media(max-width:900px){#find{top:auto;width:100%;max-height:52%;border-radius:18px 18px 0 0}}
 @media(max-width:760px){
   #hello{grid-template-columns:minmax(0,1fr);gap:16px}#hello>img{max-width:280px;order:-1;justify-self:start}#books{grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 20px}
@@ -177,6 +177,7 @@ dialog .row.end{margin-top:18px}
   .quiet .bar:not(:focus-within),.quiet .track{pointer-events:none}
   .paged .turn{display:none}#reader{grid-template-rows:minmax(0,1fr)}
   .scrolling #page{padding-top:76px}.scrolling .flip{padding-bottom:90px}
+  #d-book .row.end{display:grid;grid-template-columns:1fr 1fr}#d-cancel{margin:0}
   .book-form{grid-template-columns:minmax(0,1fr)}.cover-side{justify-items:center}#d-cover{width:120px}#d-colors{gap:12px}
 }
 .line{height:3px;border-radius:2px;background:color-mix(in srgb,currentColor 24%,transparent);overflow:hidden}

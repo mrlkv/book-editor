@@ -36,7 +36,7 @@ function joinRuns(h) {
 function para(h, { level, center, quote } = {}) {
   h = joinRuns(h).replace(/^(\s|<br>)+|(\s|<br>)+$/g, '');
   if (!h) return '';
-  if (/^(-{3,}|_{3,})$/.test(h)) return '<hr>';
+  if (/^(-{3,}|_{3,}|\*\s?\*\s?\*)$/.test(h)) return '<hr>';
   if (level) return `<h${level}>${h.replace(/<\/?(strong|u)>/g, '')}</h${level}>`;
   const p = `<p${center ? ' class="center"' : ''}>${h}</p>`;
   return quote ? `<blockquote>${p}</blockquote>` : p;
@@ -81,7 +81,7 @@ async function readDocx(zip) {
   };
 
   const relsOf = async part => new Map(deep(await load(`word/_rels/${part}.xml.rels`), 'Relationship').map(r => [attrOf(r, 'Id'), attrOf(r, 'Target')]));
-  const notes = new Map();
+  const notes = new Map(), meta = {};
   const reader = rels => {
     const run = async (r, base) => {
       const pr = kid(r, 'rPr'), f = { ...base, ...inherited(attrOf(kid(pr, 'rStyle'), 'val')), ...fmt(pr) };
@@ -120,6 +120,9 @@ async function readDocx(zip) {
           const pPr = kid(x, 'pPr'), sid = attrOf(kid(pPr, 'pStyle'), 'val'), c = chain(sid), level = levelOf(pPr);
           const jc = attrOf(kid(pPr, 'jc'), 'val') ?? c.find(s => s.jc)?.jc;
           const h = await inline(x, level ? {} : inherited(sid));
+          // Титульный лист нашего же файла: см. buildDocx()
+          const own = { 'book author': 'author', 'book translator': 'translator' }[c[0]?.name];
+          if (own) { meta[own] = plain(newBody(h)).replace(/^Перевод: /, ''); continue; }
           const mark = !level && h.trim() ? markOf(pPr) : null;
           if (!h.trim() && kid(kid(pPr, 'pBdr'), 'bottom')) out.push('<hr>');
           else if (mark && mark.kind !== 'none' && !/^[-–—−]$/.test(mark.text)) { const t = mark.kind === 'bullet' ? 'ul' : 'ol'; out.push(`<${t}><li>${joinRuns(h)}</li></${t}>`); }
@@ -146,7 +149,7 @@ async function readDocx(zip) {
     for (const n of kidsOf(d.documentElement, tag)) if (!/separator/i.test(attrOf(n, 'type') || '')) notes.set(k + attrOf(n, 'id'), await blocks(n));
   }
   // Стиль «Название»: заголовок книги, если в файле есть и обычные заголовки, иначе заголовок главы
-  const meta = {}, titles = html.match(/<h1 class="title">[\s\S]*?<\/h1>/g) || [];
+  const titles = html.match(/<h1 class="title">[\s\S]*?<\/h1>/g) || [];
   if (titles.length === 1 && /<h[1-4]>/.test(html)) { meta.title = plain(newBody(titles[0])); html = html.replace(titles[0], ''); }
   return { html: tidy(html) + notesHtml(notes), meta };
 }
