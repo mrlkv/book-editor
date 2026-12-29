@@ -512,12 +512,24 @@ let sizeT;
 addEventListener('resize', () => { clearTimeout(sizeT); sizeT = setTimeout(() => { if (book) { const at = topBlock(); layout(); toBlock(at); } }, 120); });
 document.fonts.addEventListener?.('loadingdone', () => { if (book && paged()) { measure(); showPage(pg); } });
 
+/** Страница, на которой стоит курсор. Если его место видно и сейчас, остаёмся на текущей. */
+function caretPage() {
+  const { focusNode: n, focusOffset: o } = getSelection();
+  if (!n || !page.contains(n)) return pg;
+  const r = document.createRange(), left = scroller.getBoundingClientRect().left, at = [];
+  const add = list => { for (const x of list) if (x.height) at.push(Math.floor((x.left - left + scroller.scrollLeft + 2) / step)); };
+  r.setStart(n, o); r.collapse(true); add(r.getClientRects());
+  // На стыке строк место двойное: конец прошлой строки и начало следующей
+  if (n.nodeType === 3 && /\S/.test(n.data[o] || '')) { r.setEnd(n, o + 1); add([...r.getClientRects()].slice(-1)); }
+  if (!at.length) add([...(n.nodeType === 3 ? n.parentElement : n.childNodes[o]?.nodeType === 1 ? n.childNodes[o] : n).getClientRects()].slice(0, 1));
+  return !at.length || at.includes(pg) ? pg : at[0];
+}
 let posT;
 scroller.onscroll = () => {
   if (paged()) {
     scroller.scrollTop = 0;
     const want = pg * step, now = scroller.scrollLeft;
-    if (Math.abs(now - want) > 2) { measure(); return showPage(now > want ? Math.ceil((now - 2) / step) : Math.floor((now + 2) / step)); } // курсор ушёл на соседнюю страницу
+    if (Math.abs(now - want) > 2) { measure(); return showPage(caretPage()); } // браузер подвинул текст к курсору: возвращаем страницу на место
   }
   hideTools(); $('note').hidden = true;
   progress();
